@@ -1,6 +1,6 @@
 services:
   pihole:
-    image: pihole/pihole:2025.11.0
+    image: pihole/pihole:2026.04.0
     dns:
       - 127.0.0.1
       - 1.1.1.1
@@ -18,12 +18,16 @@ services:
       FTLCONF_dns_dnssec: "true"
       FTLCONF_dns_listeningMode: "local"
       FTLCONF_misc_dnsmasq_lines: "proxy-dnssec"
-      FTLCONF_database_maxDBdays: 30
+      FTLCONF_database_maxDBdays: 20
       FTLCONF_dns_domainNeeded: "true"
       FTLCONF_dns_bogusPriv: "true"
       FTLCONF_webserver_tls_cert: /combined/${DOMAIN}/tls.pem
       FTLCONF_webserver_domain: ${DOMAIN}
       FTLCONF_dns_hostRecord: "pi.hole,${ServerIP},${ServerIPv6}"
+      FTLCONF_ntp_ipv4_active: "false"
+      FTLCONF_ntp_ipv6_active: "false"
+      FTLCONF_dns_reply_host_force4: "false"
+      FTLCONF_dns_reply_host_force6: "false"
       WEBPASSWORD_FILE: pihole_webpasswd
     secrets:
       - pihole_webpassword
