@@ -41,7 +41,7 @@ fi
 
 # Get the server IP
 ServerIP="$(ifconfig wlan0 | awk '/inet /{print $2}')"
-ServerIPv6="$(ifconfig wlan0 | awk '/inet6 /{print $2}' | grep -v fe80)"
+ServerIPv6="$(ifconfig wlan0 | awk '/inet6 /{print $2}' | grep -viE '^(::1$|::$|fe80:|fc|fd|ff)')"
 
 echo ""
 echo "ServerIPv6: ${ServerIPv6}"
