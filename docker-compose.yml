@@ -1,6 +1,6 @@
 services:
   pihole:
-    image: pihole/pihole:2026.04.0
+    image: pihole/pihole:2026.10.0
     dns:
       - 127.0.0.1
       - 1.1.1.1
@@ -47,19 +47,24 @@ services:
       cert-combiner:
         condition: service_healthy
   cloudflared:
-    image: crazymax/cloudflared@sha256:cbca5625b5e53cb2ff7525a6d84e685182c0e25ae9436ac4939760e81802c344
+    image: adguard/dnsproxy:latest
+    container_name: cloudflared
     restart: always
     ports:
-      - "5053:5053"
+      - "5053:5053/tcp"
       - "5053:5053/udp"
-    environment:
-      TUNNEL_DNS_PORT: 5053
-      TUNNEL_DNS_UPSTREAM: "https://1.1.1.1/dns-query,https://1.0.0.1/dns-query"
+    command:
+      - "--listen=0.0.0.0"
+      - "--port=5053"
+      - "--upstream=https://1.1.1.1/dns-query"
+      - "--upstream=https://1.0.0.1/dns-query"
     healthcheck:
-      test: test $$(wget -qO - http://127.0.0.1:49312/healthcheck) = OK
-      interval: 5s
-      timeout: 1s
-      retries: 10
+      test:
+        - CMD-SHELL
+        - "nslookup example.com 127.0.0.1:5053 >/dev/null 2>&1"
+      interval: 30s
+      timeout: 5s
+      retries: 3
       start_period: 15s
     labels:
       autoheal: "true"
