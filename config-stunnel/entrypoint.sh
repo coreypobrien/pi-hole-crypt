@@ -4,6 +4,7 @@ export LC_ALL=C
 umask 077
 
 mode=${STUNNEL_TRANSPARENCY:-disabled}
+family=${STUNNEL_ADDRESS_FAMILY:-4}
 action=${1:-serve}
 listen=0.0.0.0
 backend=127.0.0.1
@@ -31,9 +32,9 @@ shutdown() {
     exit "$status"
 }
 
-case "$mode:$action" in
-    disabled:serve) directive=none ;;
-    enabled:serve|enabled:cleanup)
+case "$family:$mode:$action" in
+    4:disabled:serve) directive=none ;;
+    [46]:enabled:serve|[46]:enabled:cleanup)
         directive=source
         # shellcheck source=config-stunnel/routes.sh
         . /usr/local/lib/pi-hole-stunnel/routes.sh
@@ -42,7 +43,7 @@ case "$mode:$action" in
         cleanup_routes
         if [ "$action" = cleanup ]; then exit 0; fi
         ;;
-    *) fail "invalid stunnel mode or action: $mode $action"; exit 1 ;;
+    *) fail "invalid stunnel family, mode or action: IPv$family $mode $action"; exit 1 ;;
 esac
 trap shutdown EXIT
 trap 'exit 0' TERM INT
@@ -67,7 +68,7 @@ if [ "$mode" = enabled ]; then
         if binding=$(lan_binding); then break; fi
         sleep 2
     done
-    [ -n "$binding" ] || { fail "no IPv4 LAN route found on $STUNNEL_LAN_INTERFACE"; exit 1; }
+    [ -n "$binding" ] || { fail "no unambiguous IPv$family LAN address and route found on $STUNNEL_LAN_INTERFACE"; exit 1; }
     listen=${binding%% *}
     apply_routes "$listen" "${binding#* }"
 fi

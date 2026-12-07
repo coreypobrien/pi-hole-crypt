@@ -51,18 +51,38 @@ to deploy only the frontend. To return to ordinary DoT with the same image, run
 `STUNNEL_TRANSPARENCY=disabled ./start.sh stunnel` and update `.settings` if the
 change should persist across future deployments.
 
+### IPv6 DNS over TLS
+
+Set `STUNNEL_IPV6=enabled` in `.settings` to enable transparent IPv6 DoT.
+Build with `docker compose build stunnel`, then run `./start.sh stunnel-ipv6`
+to start just the IPv6 listener. It binds TCP 853 on the selected LAN
+interface's single preferred, non-temporary global IPv6 address with a
+matching connected prefix. Keep the router's advertised IPv6 DNS address
+pointed at that address. During renumbering, IPv6 DoT waits if the address
+or prefix is ambiguous and resumes when the interface has a usable binding.
+
+IPv6 uses a dedicated loopback backend at `fdd7:2a9b:693d::53` and an IPv6
+policy route scoped to replies from that address. Its lifecycle is managed
+independently of IPv4. Run `STUNNEL_IPV6=disabled ./start.sh stunnel-ipv6`
+for an immediate rollback and set `STUNNEL_IPV6=disabled` in `.settings` to
+keep IPv6 DoT disabled on future deployments. Use this rollback before
+switching to a version that predates the IPv6 listener.
+
 ### Crash recovery and routing safety
 
 Treat host reboots, Docker restarts, and a killed entrypoint as normal
 operations. A forced stop can leave the host routes installed until the next
-run. All Compose copies on the same Docker Engine use one lock and one
-ownership record in the external `pi-hole-crypt-stunnel-routing` volume.
-`start.sh` creates the volume when enabling transparency. Keep the volume
-through restarts, upgrades, and rollbacks so recovery can identify the exact
-objects it owns.
+run. All Compose copies on the same Docker Engine share the lock and ownership
+record for each address family. IPv4 uses the external
+`pi-hole-crypt-stunnel-routing` volume and IPv6 uses
+`pi-hole-crypt-stunnel-routing6`. `start.sh` creates the volumes as needed.
+Keep them through restarts, upgrades, and rollbacks so recovery can identify
+the exact objects it owns.
 
-Transparent mode reserves IPv4 policy priority 5000 and table 100. The rule
-matches TCP replies from `127.0.0.2:53` to the selected LAN subnet. Before
+Transparent mode reserves policy priority 5000 and table 100 separately in
+each address family. The IPv4 rule matches TCP replies from `127.0.0.2:53`
+to the selected LAN subnet. The IPv6 rule matches the dedicated IPv6
+backend and the selected IPv6 prefix. Before
 writing routes, the entrypoint checks the priority, the table contents, and
 all rules that reference the table. It atomically records the boot ID, LAN
 address, and subnet before the first kernel write. If startup was interrupted
@@ -89,6 +109,7 @@ left entries behind, verify their provenance before removing them. The new
 entrypoint treats unrecorded routes as foreign.
 
 Run `sudo bash tests/stunnel-lifecycle.sh` on a Linux Docker host after building
-the image. The test creates a separate network namespace and exercises
-duplicate starts, conflicting routes, forced exits, partial state, and
-LAN renumbering.
+the image. Run `sudo env STUNNEL_TEST_FAMILY=6 bash tests/stunnel-lifecycle.sh`
+for the IPv6 cases. The tests use a separate network namespace and exercise
+duplicate starts, conflicting routes, forced exits, partial state, and LAN
+renumbering.
