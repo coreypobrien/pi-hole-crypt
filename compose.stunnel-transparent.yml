@@ -1,0 +1,14 @@
+services:
+  stunnel:
+    cap_add:
+      - NET_ADMIN
+    environment:
+      STUNNEL_TRANSPARENCY: enabled
+      STUNNEL_LAN_INTERFACE: ${STUNNEL_LAN_INTERFACE:-wlan0}
+    volumes:
+      - stunnel-route-state:/state
+
+volumes:
+  stunnel-route-state:
+    external: true
+    name: pi-hole-crypt-stunnel-routing

@@ -37,3 +37,58 @@ Before running <code>./start.sh</code> for the first time, ensure that the follo
 - **stunnel:** Provides DoT (DNS over TLS) for secure DNS queries
 - **cert-combiner:** Combines certificates and keys for use in pihole
 - **autoheal:** Automatically restarts unhealthy Docker containers.
+
+## Transparent DNS over TLS on the LAN
+
+Set `STUNNEL_TRANSPARENCY=enabled` and `STUNNEL_LAN_INTERFACE=wlan0` in
+`.settings` to preserve each IPv4 client's current LAN address in Pi-hole.
+The chosen interface must have one primary IPv4 address and a connected subnet.
+Stunnel binds TCP 853 on that address. Ordinary mode is the default and uses
+the normal loopback backend without network administration privileges.
+
+Build the image with `docker compose build stunnel`, then run `./start.sh stunnel`
+to deploy only the frontend. To return to ordinary DoT with the same image, run
+`STUNNEL_TRANSPARENCY=disabled ./start.sh stunnel` and update `.settings` if the
+change should persist across future deployments.
+
+### Crash recovery and routing safety
+
+Treat host reboots, Docker restarts, and a killed entrypoint as normal
+operations. A forced stop can leave the host routes installed until the next
+run. All Compose copies on the same Docker Engine use one lock and one
+ownership record in the external `pi-hole-crypt-stunnel-routing` volume.
+`start.sh` creates the volume when enabling transparency. Keep the volume
+through restarts, upgrades, and rollbacks so recovery can identify the exact
+objects it owns.
+
+Transparent mode reserves IPv4 policy priority 5000 and table 100. The rule
+matches TCP replies from `127.0.0.2:53` to the selected LAN subnet. Before
+writing routes, the entrypoint checks the priority, the table contents, and
+all rules that reference the table. It atomically records the boot ID, LAN
+address, and subnet before the first kernel write. If startup was interrupted
+even partway through applying the rule and route, the next run removes any
+matching recorded objects and verifies removal before applying fresh state.
+A host reboot invalidates records from the previous boot. Unrecorded or
+conflicting host entries cause transparent startup to stop with a diagnostic.
+
+While running, the entrypoint restores missing owned entries and rechecks the
+interface. An address or subnet change stops the listener and cleans up using
+the recorded old subnet. Docker restarts stunnel, which discovers the new LAN
+binding and applies the new routes before listening. Certbot renewal reloads
+stunnel when the replacement certificate and key match.
+
+For an interrupted deployment, rerun `./start.sh stunnel`. An ordinary-mode
+rollback through `start.sh` runs a one-shot cleanup before starting the
+ordinary listener. Cleanup works even with the LAN interface down. It
+matches owned entries individually, preserves foreign entries, and keeps the
+record when it cannot verify removal.
+
+When upgrading from the version that did not keep an ownership record, stop
+that version gracefully first so it removes its routes. If it was killed and
+left entries behind, verify their provenance before removing them. The new
+entrypoint treats unrecorded routes as foreign.
+
+Run `sudo bash tests/stunnel-lifecycle.sh` on a Linux Docker host after building
+the image. The test creates a separate network namespace and exercises
+duplicate starts, conflicting routes, forced exits, partial state, and
+LAN renumbering.

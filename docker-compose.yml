@@ -136,14 +136,24 @@ services:
 
 
   stunnel:
-    image: gsmlg/stunnel:latest
-    network_mode: "host"
+    image: pi-hole-crypt-stunnel:local
+    build: ./config-stunnel
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /run
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - DAC_READ_SEARCH # Certbot's private key is owned by its non-root user.
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ./config-certbot:/certs:ro
-      - ./config-stunnel:/etc/stunnel
     environment:
-      - DOMAIN=${DOMAIN}
-    entrypoint: /etc/stunnel/entrypoint.sh
+      DOMAIN: ${DOMAIN}
 
 secrets:
   cloudflare_api_token_ini:
