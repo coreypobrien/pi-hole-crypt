@@ -3,8 +3,9 @@
 The Pi-Hole Crypt project is designed to secure your Pi-Hole by providing DNS over TLS (DoT) for encrypted DNS queries from your clients and DNS over HTTPS (DoH) for upstream queries.
 
 ## Requirements
+- Linux host with `ip` (iproute2)
 - [Docker](https://docs.docker.com/get-docker/)
-- [docker-compose](https://docs.docker.com/compose/install/)
+- [Docker Compose plugin (`docker compose`)](https://docs.docker.com/compose/install/)
 - Cloudflare account with a registered domain (for DoT and https support for the pihole web interface)
 
 ## Pre-Run Configuration
@@ -14,7 +15,8 @@ Before running <code>./start.sh</code> for the first time, ensure that the follo
   ```
   dns_cloudflare_api_token = YOUR_CLOUDFLARE_API_TOKEN
   ```
-- Optionally, create a `.settings` file with environment variables for `DOMAIN` and `CLOUDFLARE_EMAIL` to set your domain and Cloudflare email address. If this file doesn't exist or you don't have those variables set, the `start.sh` script will prompt you for them.
+- Optionally, create a `.settings` file with `DOMAIN` and `CLOUDFLARE_EMAIL`. The startup script prompts for either missing value.
+- Set `STUNNEL_LAN_INTERFACE` in `.settings` if the LAN interface is something other than `wlan0`. The script uses this interface to find the Pi-hole and stunnel LAN addresses.
 
 ## Setup Instructions
 
@@ -25,7 +27,12 @@ Before running <code>./start.sh</code> for the first time, ensure that the follo
    ```
 
 2. **Start the Service**
-   Run the startup script to launch the Docker containers:
+   Run the startup script. It builds the shared stunnel image from the local
+   checkout using Docker's build cache, then launches the stack. If the build
+   fails, startup exits before changing routing state or replacing containers.
+   `docker-compose.yml` defines the entire stack. The script selects which
+   DoT listeners to run from your settings.
+
    ```bash
    ./start.sh
    ```
@@ -46,27 +53,28 @@ The chosen interface must have one primary IPv4 address and a connected subnet.
 Stunnel binds TCP 853 on that address. Ordinary mode is the default and uses
 the normal loopback backend without network administration privileges.
 
-Build the image with `docker compose build stunnel`, then run `./start.sh stunnel`
-to deploy only the frontend. To return to ordinary DoT with the same image, run
+After the initial setup, run `./start.sh stunnel` to build the image and deploy
+only the IPv4 frontend. To return to ordinary DoT, run
 `STUNNEL_TRANSPARENCY=disabled ./start.sh stunnel` and update `.settings` if the
 change should persist across future deployments.
 
 ### IPv6 DNS over TLS
 
 Set `STUNNEL_IPV6=enabled` in `.settings` to enable transparent IPv6 DoT.
-Build with `docker compose build stunnel`, then run `./start.sh stunnel-ipv6`
-to start just the IPv6 listener. It binds TCP 853 on the selected LAN
-interface's single preferred, non-temporary global IPv6 address with a
-matching connected prefix. Keep the router's advertised IPv6 DNS address
-pointed at that address. During renumbering, IPv6 DoT waits if the address
+Run `./start.sh stunnel-ipv6` to build the image and start just the IPv6
+listener. It binds TCP 853 on the selected LAN interface's single preferred,
+non-temporary global IPv6 address with a matching connected prefix. Keep the
+router's advertised IPv6 DNS address pointed at that address. During
+renumbering, IPv6 DoT waits if the address
 or prefix is ambiguous and resumes when the interface has a usable binding.
 
 IPv6 uses a dedicated loopback backend at `fdd7:2a9b:693d::53` and an IPv6
 policy route scoped to replies from that address. Its lifecycle is managed
 independently of IPv4. Run `STUNNEL_IPV6=disabled ./start.sh stunnel-ipv6`
 for an immediate rollback and set `STUNNEL_IPV6=disabled` in `.settings` to
-keep IPv6 DoT disabled on future deployments. Use this rollback before
-switching to a version that predates the IPv6 listener.
+keep IPv6 DoT disabled on future deployments. This reuses the local image
+for route cleanup when available. Use this rollback before switching to a
+version that predates the IPv6 listener.
 
 ### Crash recovery and routing safety
 
@@ -108,8 +116,8 @@ that version gracefully first so it removes its routes. If it was killed and
 left entries behind, verify their provenance before removing them. The new
 entrypoint treats unrecorded routes as foreign.
 
-Run `sudo bash tests/stunnel-lifecycle.sh` on a Linux Docker host after building
-the image. Run `sudo env STUNNEL_TEST_FAMILY=6 bash tests/stunnel-lifecycle.sh`
+After running a startup command, run `sudo bash tests/stunnel-lifecycle.sh`
+on the Linux Docker host. Run `sudo env STUNNEL_TEST_FAMILY=6 bash tests/stunnel-lifecycle.sh`
 for the IPv6 cases. The tests use a separate network namespace and exercise
 duplicate starts, conflicting routes, forced exits, partial state, and LAN
 renumbering.

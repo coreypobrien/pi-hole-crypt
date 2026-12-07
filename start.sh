@@ -12,29 +12,32 @@ requested_ipv6=${STUNNEL_IPV6-}
 mode=${requested_transparency:-${STUNNEL_TRANSPARENCY:-disabled}}
 ipv6_mode=${requested_ipv6:-${STUNNEL_IPV6:-disabled}}
 compose=(docker compose -f docker-compose.yml)
-transparent=( "${compose[@]}" -f compose.stunnel-transparent.yml )
-ipv6=( "${compose[@]}" -f compose.stunnel-ipv6.yml )
+ipv6=( "${compose[@]}" --profile stunnel-ipv6 )
+stack=( "${compose[@]}" )
 route_volume=pi-hole-crypt-stunnel-routing
 ipv6_volume=pi-hole-crypt-stunnel-routing6
+# Select profiles from the requested mode even if Compose loads an .env file.
+export COMPOSE_PROFILES=
 case "$mode" in
-  disabled) ;;
-  enabled) compose=( "${transparent[@]}" ) ;;
+  disabled) export STUNNEL_IPV4_ROUTE_CAP= STUNNEL_IPV4_STATE_TYPE= ;;
+  enabled) export STUNNEL_IPV4_ROUTE_CAP=NET_ADMIN STUNNEL_IPV4_STATE_TYPE=volume ;;
   *) echo "Invalid STUNNEL_TRANSPARENCY value: $mode" >&2; exit 1 ;;
 esac
 case "$ipv6_mode" in
   disabled) ;;
-  enabled) compose+=(-f compose.stunnel-ipv6.yml) ;;
+  enabled) stack=( "${ipv6[@]}" ) ;;
   *) echo "Invalid STUNNEL_IPV6 value: $ipv6_mode" >&2; exit 1 ;;
 esac
-export STUNNEL_LAN_INTERFACE
+export STUNNEL_LAN_INTERFACE="${STUNNEL_LAN_INTERFACE:-wlan0}"
+
+build_stunnel() {
+  "${compose[@]}" build stunnel
+}
 
 prepare_stunnel() {
   if [ "$mode" = enabled ]; then
     docker volume create "$route_volume" >/dev/null
   elif docker volume inspect "$route_volume" >/dev/null 2>&1; then
-    if ! docker image inspect pi-hole-crypt-stunnel:local >/dev/null 2>&1; then
-      "${compose[@]}" build stunnel
-    fi
     local running
     running=$("${compose[@]}" ps -q stunnel)
     if [ -n "$running" ] &&
@@ -42,7 +45,8 @@ prepare_stunnel() {
          grep -qx 'STUNNEL_TRANSPARENCY=enabled'; then
       "${compose[@]}" stop stunnel
     fi
-    "${transparent[@]}" run -T --interactive=false --rm --no-deps --pull never stunnel cleanup
+    STUNNEL_IPV4_ROUTE_CAP=NET_ADMIN STUNNEL_IPV4_STATE_TYPE=volume \
+      "${compose[@]}" run -T --interactive=false --rm --no-deps --pull never stunnel cleanup
   fi
 }
 
@@ -51,7 +55,7 @@ prepare_ipv6_stunnel() {
     docker volume create "$ipv6_volume" >/dev/null
   elif docker volume inspect "$ipv6_volume" >/dev/null 2>&1; then
     if ! docker image inspect pi-hole-crypt-stunnel:local >/dev/null 2>&1; then
-      "${ipv6[@]}" build stunnel-ipv6
+      build_stunnel
     fi
     "${ipv6[@]}" stop stunnel-ipv6
     "${ipv6[@]}" run -T --interactive=false --rm --no-deps --pull never stunnel-ipv6 cleanup
@@ -62,11 +66,15 @@ prepare_ipv6_stunnel() {
 [ -z "$DOMAIN" ] && read -p "Domain:" DOMAIN
 if [ "${1:-}" = stunnel ]; then
   export DOMAIN CLOUDFLARE_EMAIL ServerIP ServerIPv6
+  build_stunnel
   prepare_stunnel
   exec "${compose[@]}" up -d --no-deps --no-build --pull never stunnel
 fi
 if [ "${1:-}" = stunnel-ipv6 ]; then
   export DOMAIN CLOUDFLARE_EMAIL ServerIP ServerIPv6
+  if [ "$ipv6_mode" = enabled ]; then
+    build_stunnel
+  fi
   prepare_ipv6_stunnel
   if [ "$ipv6_mode" = enabled ]; then
     exec "${ipv6[@]}" up -d --no-deps --no-build --pull never stunnel-ipv6
@@ -103,9 +111,19 @@ if [ ! -f config-certbot/cfg/live/${DOMAIN}/cert.pem ]; then
         ${TEST}
 fi
 
-# Get the server IP
-ServerIP="$(ifconfig wlan0 | awk '/inet /{print $2}')"
-ServerIPv6="$(ifconfig wlan0 | awk '/inet6 /{print $2}' | grep -viE '^(::1$|::$|fe80:|fc|fd|ff)')"
+# Use the same interface for Pi-hole and the transparent listeners.
+ServerIP=$(ip -o -4 address show dev "$STUNNEL_LAN_INTERFACE" scope global primary |
+  awk '{split($4, address, "/"); if (NR == 1) print address[1]}')
+if [ -z "$ServerIP" ]; then
+  echo "No IPv4 LAN address on $STUNNEL_LAN_INTERFACE. Set STUNNEL_LAN_INTERFACE in .settings." >&2
+  exit 1
+fi
+ServerIPv6=$(ip -o -6 address show dev "$STUNNEL_LAN_INTERFACE" scope global |
+  awk '$4 ~ /^[23]/ && $0 !~ / (temporary|deprecated|tentative|dadfailed|optimistic)( |$)/ &&
+      $0 !~ / preferred_lft 0sec( |$)/ {
+        split($4, address, "/")
+        if (++matches == 1) print address[1]
+      }')
 
 echo ""
 echo "ServerIPv6: ${ServerIPv6}"
@@ -113,6 +131,7 @@ echo "ServerIP  : ${ServerIP}"
 read -p "Press any key to continue..."
 
 export ServerIPv6 ServerIP DOMAIN CLOUDFLARE_EMAIL
+build_stunnel
 prepare_stunnel
 prepare_ipv6_stunnel
-"${compose[@]}" up -d --remove-orphans
+"${stack[@]}" up -d --no-build --remove-orphans
