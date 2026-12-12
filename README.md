@@ -63,9 +63,9 @@ bridge runs as that user and stores its client-name database in the ignored
 `config-tplink-ptr-bridge/` directory.
 
 Pi-hole forwards reverse lookups for the configured IPv4 subnet to the bridge
-at `127.0.0.1:5055`. When Pi-hole sees an IPv4 and SLAAC IPv6 address under the
-same MAC, it can reuse the IPv4 name for the IPv6 client. The TP-Link continues
-to manage DHCP. [TP-Link PTR bridge](https://github.com/coreypobrien/tplink-ptr-bridge)
+at `127.0.0.1:5055`. Pi-hole refreshes names for both address families so it can
+reuse the IPv4 name for a SLAAC IPv6 address associated with the same MAC. The
+TP-Link continues to manage DHCP. [TP-Link PTR bridge](https://github.com/coreypobrien/tplink-ptr-bridge)
 
 ## Transparent DNS over TLS on the LAN
 

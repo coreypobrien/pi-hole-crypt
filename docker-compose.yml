@@ -29,6 +29,7 @@ services:
     environment:
       FTLCONF_dns_upstreams: 127.0.0.1#5053;127.0.0.1#5053
       FTLCONF_dns_revServers: "${TPLINK_PTR_SUBNET:+true,${TPLINK_PTR_SUBNET},127.0.0.1#5055}"
+      FTLCONF_resolver_refreshNames: "ALL"
       FTLCONF_dns_dnssec: "true"
       FTLCONF_dns_listeningMode: "local"
       FTLCONF_misc_dnsmasq_lines: "proxy-dnssec"
