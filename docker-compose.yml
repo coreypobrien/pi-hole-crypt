@@ -13,7 +13,7 @@ x-stunnel: &stunnel
 
 services:
   pihole:
-    image: pihole/pihole:2026.10.0
+    image: pihole/pihole:2026.11.0
     dns:
       - 127.0.0.1
       - 1.1.1.1
