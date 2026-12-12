@@ -82,6 +82,16 @@ if [ "${1:-}" = stunnel-ipv6 ]; then
   exit 0
 fi
 
+if [ -z "${TPLINK_PTR_ROUTER_URL:-}" ] || [ -z "${TPLINK_PTR_SUBNET:-}" ]; then
+  echo 'Set TPLINK_PTR_ROUTER_URL and TPLINK_PTR_SUBNET in .settings.' >&2
+  exit 1
+fi
+if [ ! -f secrets/tplink-router-password ] || [ ! -r secrets/tplink-router-password ] ||
+   [ ! -s secrets/tplink-router-password ]; then
+  echo 'Save the local TP-Link router password in secrets/tplink-router-password.' >&2
+  exit 1
+fi
+
 # Get the cloudflare email
 [ -z "$CLOUDFLARE_EMAIL" ] && read -p "Cloudflare Email:" CLOUDFLARE_EMAIL
 
@@ -131,6 +141,10 @@ echo "ServerIP  : ${ServerIP}"
 read -p "Press any key to continue..."
 
 export ServerIPv6 ServerIP DOMAIN CLOUDFLARE_EMAIL
+TPLINK_PTR_UID=$(id -u)
+TPLINK_PTR_GID=$(id -g)
+export TPLINK_PTR_ROUTER_URL TPLINK_PTR_SUBNET TPLINK_PTR_UID TPLINK_PTR_GID
+(umask 077; mkdir -p config-tplink-ptr-bridge)
 build_stunnel
 prepare_stunnel
 prepare_ipv6_stunnel

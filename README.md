@@ -15,8 +15,9 @@ Before running <code>./start.sh</code> for the first time, ensure that the follo
   ```
   dns_cloudflare_api_token = YOUR_CLOUDFLARE_API_TOKEN
   ```
-- Optionally, create a `.settings` file with `DOMAIN` and `CLOUDFLARE_EMAIL`. The startup script prompts for either missing value.
+- You can set `DOMAIN` and `CLOUDFLARE_EMAIL` in `.settings`. The startup script prompts for either missing value.
 - Set `STUNNEL_LAN_INTERFACE` in `.settings` if the LAN interface is something other than `wlan0`. The script uses this interface to find the Pi-hole and stunnel LAN addresses.
+- Add the [TP-Link router settings](#tp-link-client-names) to `.settings` and save the router password in `secrets/tplink-router-password`.
 
 ## Setup Instructions
 
@@ -39,11 +40,32 @@ Before running <code>./start.sh</code> for the first time, ensure that the follo
 
 ## Services Included
 - **pihole:** DNS filtering and ad blocking service powered by the official Pi-Hole image.
+- **tplink-ptr-bridge:** Reverse DNS for TP-Link clients, used to label clients in Pi-hole.
 - **cloudflared:** Provide a secure DNS upstream for pihole over HTTPS (DoH) using Cloudflare's DNS service.
 - **certbot:** Manages SSL/TLS certificate renewals using Let's Encrypt and Cloudflare DNS.
 - **stunnel:** Provides DoT (DNS over TLS) for secure DNS queries
 - **cert-combiner:** Combines certificates and keys for use in pihole
 - **autoheal:** Automatically restarts unhealthy Docker containers.
+
+## TP-Link client names
+
+Set the router's local management URL and the IPv4 subnet in `.settings`. Replace
+both example values with those for your LAN.
+
+```bash
+TPLINK_PTR_ROUTER_URL=http://192.0.2.1
+TPLINK_PTR_SUBNET=192.0.2.0/24
+```
+
+Save the router's local administrator password in `secrets/tplink-router-password`
+and set its mode to `600`. Run `./start.sh` as the user who owns that file. The
+bridge runs as that user and stores its client-name database in the ignored
+`config-tplink-ptr-bridge/` directory.
+
+Pi-hole forwards reverse lookups for the configured IPv4 subnet to the bridge
+at `127.0.0.1:5055`. When Pi-hole sees an IPv4 and SLAAC IPv6 address under the
+same MAC, it can reuse the IPv4 name for the IPv6 client. The TP-Link continues
+to manage DHCP. [TP-Link PTR bridge](https://github.com/coreypobrien/tplink-ptr-bridge)
 
 ## Transparent DNS over TLS on the LAN
 

@@ -28,6 +28,7 @@ services:
     network_mode: "host"
     environment:
       FTLCONF_dns_upstreams: 127.0.0.1#5053;127.0.0.1#5053
+      FTLCONF_dns_revServers: "${TPLINK_PTR_SUBNET:+true,${TPLINK_PTR_SUBNET},127.0.0.1#5055}"
       FTLCONF_dns_dnssec: "true"
       FTLCONF_dns_listeningMode: "local"
       FTLCONF_misc_dnsmasq_lines: "proxy-dnssec"
@@ -63,6 +64,30 @@ services:
     depends_on:
       cert-combiner:
         condition: service_healthy
+  tplink-ptr-bridge:
+    image: ghcr.io/coreypobrien/tplink-ptr-bridge@sha256:2d119b1e015061c4b84f32302d2bc2125e98972918515878bb6a8dccd57a40e6
+    network_mode: host
+    user: "${TPLINK_PTR_UID:-10001}:${TPLINK_PTR_GID:-10001}"
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - --router
+      - "${TPLINK_PTR_ROUTER_URL:-}"
+      - --subnet
+      - "${TPLINK_PTR_SUBNET:-}"
+      - --password-file
+      - /run/secrets/tplink-router-password
+      - --state-file
+      - /data/names.sqlite3
+      - --serve
+    secrets:
+      - tplink-router-password
+    volumes:
+      - ./config-tplink-ptr-bridge:/data
   cloudflared:
     image: adguard/dnsproxy:latest
     container_name: cloudflared
@@ -192,6 +217,8 @@ secrets:
     file: secrets/certbot-cloudflare.ini
   pihole_webpassword:
     file: secrets/webpassword
+  tplink-router-password:
+    file: secrets/tplink-router-password
 
 volumes:
   certs-combined:

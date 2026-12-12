@@ -2,4 +2,5 @@ secrets/
 .settings
 config-certbot/
 config-pihole/
+config-tplink-ptr-bridge/
 config-stunnel/stunnel.conf
